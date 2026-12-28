@@ -919,6 +919,16 @@ static void v10_tests(void)
         check(ok && step_i > 0, q ? "S8: PLAY nach dem Sofortstopp beginnt den Takt auf der Eins" : "S8: PLAY nach STOP beginnt auf der Eins, mit Kick und Crash");
     }
     w_begin(ST_RAW, 666, 2); w_run(0.5); en_play(0); en_render(w_buf, 256, 4096); en_play(0); w_run(1.0); en_play(1); w_run(0.05); check(part_i == 0 && bar_i == 0 && step_abs == 0 && playing, "S8: im ersten Takt gestoppt: der Song beginnt von vorn");
+    /* PLAY held: the very same song from its start (parts and riffs), also with Chaos turned since, in every style */
+    for (ok = 1, k = 0; k < 7; k++) {
+        static riff_t r0[R_N]; static part_t p0[MAXPARTS]; int n0; uint32_t sd, no;
+        w_begin(W_ST[k], 1234u + (uint32_t)k, 2); v2_finish(); memcpy(r0, riffs, sizeof r0); memcpy(p0, parts, sizeof p0); n0 = nparts; sd = seed_now; no = song_no;
+        w_run(25.0); en_set(P_CHAOS, 100); en_set(P_FILLS, 0); en_cue(); en_render(w_buf, 256, 4096); v2_finish();
+        if (playing || !en_st.cued || part_i || bar_i || step_abs != -1 || nparts != n0 || seed_now != sd || song_no != no) ok = 0;
+        if (memcmp(r0, riffs, sizeof r0) || memcmp(p0, parts, sizeof(part_t) * (size_t)n0)) ok = 0;
+        en_play(1); w_run(0.05); if (!playing || part_i || step_abs != 0) ok = 0;
+    }
+    check(ok, "Cue: the same song from its start, note for note, in all styles");
     /* S11: kein Titel mit einem doppelten Wort */
     ok = 1; w_begin(ST_RAW, 666, 2);
     for (k = 0; k < 7; k++) { par[P_STYLE] = (int16_t)W_ST[k]; for (i = 0; i < 3000; i++) { uint32_t sd = new_seed_pick(); if (title_twice(sd, W_ST[k])) ok = 0; } }

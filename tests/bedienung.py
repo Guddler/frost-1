@@ -125,6 +125,15 @@ test("K20", "Force min wechselt mit dem nächsten Teil", ["tap LFO", "tap LFO", 
 test("stop_play", "Nach dem Sofortstopp spielt PLAY gleich wieder; nach dem Schluss am Taktende bleibt ein zweiter Druck aus",
      ["tap PLAY", "wait 3000", "tap PLAY", "wait 200", "tap PLAY", "wait 450", "expect playing 0", "tap PLAY", "wait 300", "expect playing 1",
       "wait 2000", "tap PLAY", "wait 1350", "expect playing 0", "tap PLAY", "wait 300", "expect playing 0"])
+HOLDP = ["press PLAY", "wait 1000", "release PLAY", "wait 200"]
+test("cue_play", "PLAY held while playing: stops at once, the same song from its start, and PLAY starts right away",
+     ["expect songs 2", "tap PLAY", "wait 20000", "expect cued 0"] + HOLDP + ["expect playing 0", "expect cued 1", "expect part 0", "expect bar 0", "expect seed 666", "expect songs 2",
+      "shot a.png", "press PLAY", "wait 100", "expect playing 1", "release PLAY", "wait 3000", "expect playing 1", "expect seed 666", "expect part 0"])
+test("cue_stop", "PLAY held in a stopped song: cues without a sound; tapped it goes on where it was",
+     ["tap PLAY", "wait 20000", "tap PLAY", "wait 9000", "expect playing 0", "expect cued 0", "press PLAY", "wait 500", "expect playing 0", "wait 600", "release PLAY", "wait 200",
+      "expect playing 0", "expect cued 1", "expect part 0", "expect bar 0", "tap PLAY", "wait 20000", "tap PLAY", "wait 9000", "tap PLAY", "wait 300", "expect playing 1", "expect cued 0"])
+test("cue_first", "PLAY held from the start of the song simply plays; a loop ends with the cue; knobs turned since do not change the song",
+     ["press PLAY", "wait 2000", "expect playing 1", "release PLAY", "wait 5000", "tap EDIT", "expect bann 1", "expect bars 200", "spin K4 -100"] + HOLDP + ["expect bann 0", "expect bars 200", "expect seed 666", "expect playing 0"])
 test("stopp_tasten", "Im Stopp sagt eine Taste PRESS PLAY", ["key 5 down", "wait 200", "shot a.png", "key 5 up", "expect keynotes 0"])
 test("album_oct", "OCT-/OCT+ ändern im Album nicht die Oktave, sonst schon", ALB + ["tap OCT+", "expect loct 0", "tap ENV", "tap OCT+", "expect loct 1"])
 test("S9", "Nach Sleep: Bild und Lichter aus, eine Taste holt beides zurück, PLAY spielt wieder",

@@ -202,7 +202,7 @@ void en_style_recipe(int st, int16_t *p)
 volatile en_state_t en_st;
 en_riff_t en_own[EN_NOWN];                                 /* 0.9.1: der Rekorder ist entfernt; die Riffs alter Stände bleiben nur gespeichert */
 
-enum { C_PLAY = 1, C_NEW, C_NEXT, C_PREQ, C_BANN, C_KEY, C_KEYSOFF, C_FX, C_FXOFF, C_OUT, C_PANIC, C_SWITCH, C_SWCANCEL,
+enum { C_PLAY = 1, C_NEW, C_NEXT, C_PREQ, C_BANN, C_KEY, C_KEYSOFF, C_FX, C_FXOFF, C_OUT, C_PANIC, C_SWITCH, C_SWCANCEL, C_CUE,
        C_STAGE };
 #define NCMD 128u
 static volatile uint32_t cmd_ring[NCMD];
@@ -229,6 +229,7 @@ void en_set(int p, int v)
 }
 int en_get(int p) { return p >= 0 && p < P_NPARAMS ? par_ui[p] : 0; }
 void en_play(int on) { post(C_PLAY, (uint32_t)on, 0); }
+void en_cue(void) { post(C_CUE, 0, 0); }
 void en_new_song(uint32_t seed) { en_new_song_form(seed, EN_FORM_NOW); }
 void en_new_song_form(uint32_t seed, int form) { en_new_song_key(seed, form, 0); }
 void en_new_song_key(uint32_t seed, int form, int key_off)
@@ -2935,6 +2936,18 @@ static void do_cmds(void)
                 bass.amp = 0.0f;
             }
             break;
+        case C_CUE: {                                     /* PLAY held: stop now, the same song from its start */
+            int i;
+            if (playing) { for (i = 0; i < 3; i++) mute_gtr(i, 0.99f); bass.amp = 0.0f; }
+            playing = 0; stop_pending = 0; resume_hit = 0;
+            if (nparts && par[P_STYLE] % EN_NSTYLES == en_st.song_style) {   /* (another style chosen: its new song is about to come) */
+                form_ver = en_st.form;
+                cs_hold = 1; song_start(seed_now); cs_hold = 0;   /* (with the Chaos, Lead and Fills it was made with) */
+                en_st.song_no = --song_no;                /* not a new song */
+                en_st.part_i = 0; en_st.bar_in_part = 0; en_st.beat_frac = 0.0f;
+            }
+            break;
+        }
         case C_NEW:
             key_off = new_key_req; key_home = par[P_ROOT] | par[P_STYLE] << 8;   /* (sonst fiele die Tonart gleich wieder auf die Grundtonart) */
             form_ver = new_form_req; song_start(new_seed); break;
@@ -3418,6 +3431,7 @@ static void render_blk(int32_t *out, uint32_t n, uint32_t gain_q12)
         if (!idle) { idle = 1; silence_all(); }
         for (i = 0; i < 2u * n; i++) out[i] = 0;
         en_st.out_level = 0.0f;
+        en_st.cued = (uint8_t)(step_abs <= step_i);
         en_st.playing = 0; en_st.stopping = 0; en_st.fx_on = fx_on; en_st.vox_on = 0; en_st.choir_on = 0;
         en_st.bann = (uint8_t)bann; en_st.bpm = tempo_now();
         en_st.part_next = (uint8_t)(part_req >= 0 ? part_req : 0xFF);
@@ -3693,6 +3707,7 @@ static void render_blk(int32_t *out, uint32_t n, uint32_t gain_q12)
         if (fr < 0.0f) fr = 0.0f;
         if (fr > 1.0f) fr = 1.0f;
         en_st.beat_frac = ((float)step_i + fr) / (float)(blen_now > 0 ? blen_now : 16);
+        en_st.cued = (uint8_t)(step_abs <= step_i);
         en_st.playing = (uint8_t)playing; en_st.stopping = (uint8_t)stop_pending; en_st.bann = (uint8_t)bann;
         en_st.fx_on = fx_on; en_st.bpm = tempo_now();
         en_st.part_next = (uint8_t)(part_req >= 0 ? part_req : 0xFF);

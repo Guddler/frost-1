@@ -243,6 +243,9 @@ int app_expect(const char *what, int *got)
     }
     else if (!strcmp(what, "pending")) *got = pend_any() ? 1 + ui.pend_armed : 0;
     else if (!strcmp(what, "playing")) *got = en_st.playing;
+    else if (!strcmp(what, "songs")) *got = (int)en_st.song_no;
+    else if (!strcmp(what, "cued")) *got = en_st.cued;
+    else if (!strcmp(what, "bar")) *got = en_st.bar_in_part;
     else if (!strcmp(what, "stopping")) *got = en_st.stopping;
     else if (!strcmp(what, "style")) *got = proj.par[P_STYLE];
     else if (!strcmp(what, "tempo")) *got = proj.par[P_TEMPO];

@@ -141,6 +141,8 @@ static struct {
     int dirty, riffs_dirty;
     uint32_t touch_t;                        /* zuletzt berührt (das Bild kommt danach) */
     uint32_t style_t;                        /* PRESETS gedreht: der neue Song kommt kurz danach */
+    uint32_t play_t;                         /* PLAY held since (0: not, or a press that started the song) */
+    uint8_t play_go;                         /* starts on release: held, it goes to the start of the song instead */
     uint32_t stop_t;                         /* STOP gedrückt (ein zweiter Druck kurz danach startet nicht neu) */
     uint16_t stop_len;                       /* wie lange PLAY nach dem STOP nicht neu startet */
     int fav_slot;
@@ -1102,7 +1104,7 @@ static void draw_fx(void)                                /* (eine Fläche hat h�
 static void draw_guide(void)                             /* 15 Zeilen zu 13 Pixeln (keine Regler: die ganze Höhe) */
 {
     static const char *const G[15][2] = {
-        {"PLAY", "play / end. Twice: stop now"}, {"EDIT", "tap: loop, hold: new song"},
+        {"PLAY", "play / end, 2x: now, hold: to start"}, {"EDIT", "tap: loop, hold: new song"},
         {"SAVE", "tap: save, hold: reset style"}, {"HOME", "Song, Album, Mood"},
         {"ALBUM", "SAVE store, EDIT load"}, {"", "OCT- song back, OCT+ forward"},
         {"PRESETS", "style"}, {"ALGORITHM", "chord progression"}, {"SELECT", "pages. With HOME: tempo"},
@@ -1382,8 +1384,11 @@ static void input(void)
             ui.page_from = ui.view;
             switch (k) {
             case B_PLAY:
+                ui.play_t = now ? now : 1; ui.play_go = 0;
                 if (!en_st.playing && ui.stop_t && now - ui.stop_t < ui.stop_len) { ui_say("OFF", ""); }   /* zweiter STOP nach dem Schluss: bleibt aus */
+                else if (!en_st.playing && !en_st.cued && !ui.style_t) ui.play_go = 1;   /* in the middle of a song: tap goes on, hold cues */
                 else if (!en_st.playing) {
+                    ui.play_t = 0;
                     if (ui.style_t) { ui.style_t = 0; en_new_song(0); }   /* gerade ein anderer Stil gewählt: gleich sein Song (bis 0.9.2 erst der alte) */
                     en_play(1); ui_say("PLAYING", "");
                 }
@@ -1412,6 +1417,10 @@ static void input(void)
             }
         }
         if (up) {
+            if (k == B_PLAY) {
+                if (ui.play_go) { en_play(1); ui_say("PLAYING", ""); }
+                ui.play_t = 0; ui.play_go = 0;
+            }
             if (k == B_HOME && ui.home_t) { ui.home_t = 0; view_set(ui.view == V_SONG ? V_ALBUM : ui.view == V_ALBUM ? V_PIC : V_SONG); }
             if (k == B_EDIT && ui.edit_t) {
                 if (ui.view == V_ALBUM) {                     /* Album: den gemerkten Song laden */
@@ -1447,6 +1456,10 @@ static void input(void)
         }
     }
     /* gehaltene Knöpfe */
+    if (ui.play_t && (btn >> B_PLAY & 1u) && now - ui.play_t > 800u) {   /* PLAY: stop now, back to the start of the song */
+        ui.play_t = 0; ui.play_go = 0; ui.stop_t = 0;
+        en_cue(); ui_say("CUED", "START OF THE SONG");
+    }
     if (ui.edit_t && (btn >> B_EDIT & 1u) && now - ui.edit_t > 1100u) { ui.edit_t = 0; new_song(); }
     if (ui.page_t && !(btn >> ui.page_btn & 1u)) ui.page_t = 0;
     if (ui.page_t && now - ui.page_t > 1500u) { ui.page_t = 0; page_reset(ui.page_btn); }

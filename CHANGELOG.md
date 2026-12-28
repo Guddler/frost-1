@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+**New**
+- Hold PLAY to stop at once and go back to the start of the song.
+
+**Changed**
+- If a song was stopped partway, PLAY continues it when you release the button, not when you press it.
+
 ## 1.0.1
 
 Same firmware as 1.0. Only its internal package number changed: The Firmware Hub had already given the number of 1.0 to another firmware and showed 0.6-beta instead.
