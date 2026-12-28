@@ -21,6 +21,7 @@ void project_defaults(void)
     en_style_recipe(ST_RAW, proj.par);
     proj.pic_after = 1;                                      /* der Mood-Screen nach 10 s */
     proj.leds = 1;
+    proj.usb_stems = proj.usb_wet = proj.usb_full = 0;
 }
 
 static void riffs_defaults(void)
@@ -208,6 +209,7 @@ int project_load(void)
         riffs_store.magic != RIFFS_MAGIC)
         riffs_defaults();
     for (i = 0; i < EN_NOWN; i++) en_own[i] = riffs_store.own[i];
+    if (proj.usb_stems > EN_STEMS_STEREO) proj.usb_stems = EN_STEMS_OFF; proj.usb_wet = proj.usb_wet == 1; proj.usb_full = proj.usb_full == 1;   /* (anything else: the default) */
     prog_fix();
     if (!EN_STYLE_ON(proj.par[P_STYLE] % EN_NSTYLES)) project_style(ST_RAW);   /* ein abgeschalteter Stil (War) im Speicher: Raw */
     return rc;
@@ -232,6 +234,12 @@ void project_apply(void)
 {
     int p;
     for (p = 0; p < P_NPARAMS; p++) en_set(p, proj.par[p]);
+}
+
+void usb_apply(void)
+{
+    en_stems_mode(proj.usb_stems, proj.usb_wet);
+    plat_usb_audio_full(proj.usb_full);
 }
 
 void project_style(int st)

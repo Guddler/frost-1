@@ -11,6 +11,7 @@
 #define APP_SPLASH_RGB RGB(220, 228, 240)
 #define APP_BLOCK 256u                   /* Frames je Audioblock: 5,8 ms bei 44,1 kHz */
 #define APP_CANVAS_PX (240u * 96u)       /* die Zeichenfläche: Bänder zu 96 Zeilen */
+#define FM1B_UAC_DEEP 1                  /* the USB audio ring holds one more half: ten channels with a busy song run it dry otherwise */
 #define FM1B_ERASE_SLICED 1              /* Speichern löscht den Flash in Fenstern von 1 ms: der Ton läuft weiter */
 #ifdef APP_VERSION
 #define FR_VERSION APP_VERSION
@@ -35,7 +36,10 @@ typedef struct {
     int16_t slot[EN_NSTYLES][P_NPARAMS]; /* jeder Stil, wie man ihn verlassen hat */
     uint8_t pic_after;                   /* der Mood-Screen kommt nach: 0 nie, 1 10 s, 2 30 s, 3 1 min, 4 3 min */
     uint8_t leds;                        /* Lichter: 0 aus, 1 an */
-    uint8_t rsv[14];
+    uint8_t usb_stems;                   /* USB audio: 0 the master alone (channels 3..10 silent), 1 + 8 mono stems, 2 + stereo stems (EN_STEMS_*) */
+    uint8_t usb_wet;                     /* stems: 0 dry, 1 through the global effects */
+    uint8_t usb_full;                    /* USB level: 0 follows MASTER, 1 full (all three were 0 in older saves: format 7 stays) */
+    uint8_t rsv[11];
 } project_t;
 
 typedef struct {
@@ -66,6 +70,7 @@ uint8_t song_tag(uint32_t seed, int style);
 void fav_get(int slot, song_t *s);       /* ein Albumplatz mit seinen Werten (x.tag 0: keine) */
 void fav_put(int slot, const song_t *s);
 void project_apply(void);
+void usb_apply(void);                    /* the USB AUDIO page's settings to the engine and the platform */
 void project_style(int st);              /* Stil wechseln: der jetzige wird gemerkt, der neue wie verlassen */
 int style_step(int st, int dir);         /* der nächste wählbare Stil in Richtung dir (War ist abgeschaltet) */
 void project_style_reset(void);          /* der Stil zurück zu seinem Rezept */

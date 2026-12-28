@@ -44,6 +44,10 @@ shot setup.png
 tap GLO
 tap GLO
 wait 300
+shot usb.png
+expect view 19
+tap GLO
+wait 300
 shot guide.png
 tap FX
 wait 300

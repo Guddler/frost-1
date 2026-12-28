@@ -10,6 +10,8 @@ The code comments are in German. This page is the map: where a key press goes, h
 4. **Second core**: calculates the guitars (`gtr_job()`), one block later. If it fails, the first core does it.
 5. **Storage** (`app/project.c`): two objects in flash, settings (`project_t`, format 7) and album (`riffs_t`).
 
+**USB stems:** `stems_out()` in `frost.c` writes the eight stem channels into the platform's USB buffer (`plat_usb_ch()`), only while a computer records. It reads what the master computes and never changes it. `EN_STEMS_MONO` has the mixer's order (`EN_STEM_*`), `EN_STEMS_STEREO` two mono channels and three pairs. See [USB-AUDIO.md](USB-AUDIO.md).
+
 ## How a song is made
 
 `song_start(seed)` calls `compose_v2()`: song form, chord progression, plan of the four riffs, phrases, transitions. The riffs follow in small steps, one per audio block. The musical values of each style are in `app/dsp/style_tab.h`, the recipes in `en_style_recipe()`, the progressions in the `PR_*` tables.
@@ -35,6 +37,7 @@ Songs in people's albums must sound the same after an update.
 |---|---|
 | `tests/unit.c` | The engine: harmony, song forms, effects, every fix of 1.0 |
 | `tests/bedienung.py` | Buttons, album, song changes. Storage is read back in a new process |
+| `tests/stems.py` | The ten USB channels: the master unchanged, each stem's content, muting, levels, saved settings |
 | `tests/fuzz.c`, `tests/monkey.py` | Random use, the engine with AddressSanitizer and UBSan |
 | `tests/audit.py` | The sound as WAV: level, silence, clipping, effects |
 | `tests/cost.py` | CPU load against `cost_ref.json`, needs Valgrind |

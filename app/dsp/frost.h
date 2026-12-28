@@ -147,6 +147,16 @@ extern en_riff_t en_own[EN_NOWN];              /* Riffs aus dem Rekorder bis 0.9
 /* der Render (Audio-Interrupt): n Stereo-Frames, 24 Bit in int32; gain Q12 (MASTER) */
 void en_render(int32_t *out_lr, uint32_t n, uint32_t gain_q12);
 
+/* USB stems: the mixer's eight parts beside the master, as mono channels or as two mono and three stereo ones, dry or through the master's chain (frost.c,
+ * "USB stems"). dst(off, &run) gives the frame off frames into the block being rendered, its stems at [0..7], for run
+ * frames, the next one stride on; 0 while no computer records (fm1-base plat_usb_ch). 6 dB below the master (whose
+ * gain_q12 and Out level they follow), 16 bit. */
+enum { EN_STEM_DRUMS, EN_STEM_BASS, EN_STEM_GTR1, EN_STEM_GTR2, EN_STEM_LEAD, EN_STEM_VOX, EN_STEM_ATMO, EN_STEM_FX, EN_NSTEMS };
+typedef int16_t *(*en_stem_dst_t)(uint32_t off, uint32_t *run);
+void en_stems(en_stem_dst_t dst, uint32_t stride);
+enum { EN_STEMS_OFF, EN_STEMS_MONO, EN_STEMS_STEREO };   /* stereo: drums, bass, guitars L R, lead and vocals L R, atmo and FX L R */
+void en_stems_mode(int mode, int wet);         /* EN_STEMS_OFF: silent, costs nothing; wet: with the global effects */
+
 /* Zustand für den Bildschirm (schreibt nur der Render) */
 typedef struct {
     uint32_t seed;                             /* der Song */

@@ -2287,6 +2287,7 @@ static float auto_fx_next = 4.0f;
 static int auto_fx_i = -1; static float auto_fx_left;
 static bq_t cel_hp[2], cel_lp[2];
 static bq_t kv_lp[2];                    /* KVLT: Band-Tiefpass */
+static bq_t st_lp[EN_NSTEMS], st_chp[EN_NSTEMS], st_clp[EN_NSTEMS];   /* KVLT's and Cellar's filters for the USB stems */
 static bq_t spk_hp[2], spk_hp2[2], spk_lo[2];  /* Lautsprecher-Modus */
 static float lim_g = 1.0f;
 static uint32_t sample_n;
@@ -3343,6 +3344,7 @@ void en_init(void)
     for (i = 0; i < 2; i++) {
         bq_set(&cel_hp[i], HP, 450.0f, 0.8f, 0); bq_set(&cel_lp[i], LP, 2600.0f, 0.9f, 0);
         bq_set(&kv_lp[i], LP, 9000.0f, 0.7f, 0);
+        for (k = i; k < EN_NSTEMS; k += 2) { st_lp[k] = kv_lp[i]; st_chp[k] = cel_hp[i]; st_clp[k] = cel_lp[i]; }   /* (the stems' own) */
         bq_set(&spk_hp[i], HP, 140.0f, 0.7f, 0); bq_set(&spk_hp2[i], HP, 140.0f, 0.7f, 0); bq_set(&spk_lo[i], BP, 180.0f, 1.0f, 0);
     }
     rev_init();
@@ -3392,10 +3394,100 @@ static void silence_all(void)
 static float pL[2][BLK] EN_POOL, pR[2][BLK] EN_POOL, pS[2][BLK] EN_POOL, pG[2][BLK] EN_POOL;   /* der Rest der Band, je Block */
 static int pend_ok;                      /* der vorige Block wartet auf seine Gitarren */
 static uint32_t pend_n;
+
+/* ------------------------------------------------------------------ USB stems
+ * Eight channels beside the stereo master. EN_STEMS_MONO: one each, in the order of the mixer page (EN_STEM_*).
+ * EN_STEMS_STEREO: drums, bass, then three pairs placed as in the master: guitars, lead and vocals, atmo and FX. A part comes after its
+ * own level, tone and envelopes; a part turned down to 0 is digital silence. Two routing points:
+ *   dry  before everything the parts share: no reverb, KVLT, Basement (FX_CELLAR), Reverse or limiter. Only the fades of STOP and Sleep.
+ *   wet  through the master's chain: each part on its own through KVLT, Basement, the ducking of Reverse and the master
+ *        limiter's gain. The reverb is one for all parts (eight would fit neither the memory nor the time), so its
+ *        return is on the FX stem (stereo: the atmo and FX pair), with KVLT's noise and the reversed audio.
+ * All stems leave 6 dB below the master: it has a limiter, a single dry part would clip 16 bits.
+ * Never in the stems: the speaker's bass treatment and the limiter's final soft clip (both only make sense on the sum).
+ * Guitar 1 is panned hard left and guitar 2 hard right in the master, the other parts sit near the centre.
+ * Everything here only reads what the master computes: channels 1 and 2 are bit for bit the same with stems on or off.
+ * The band is mixed one block after its control pass (the guitars come from the second core), so the parts wait in stT
+ * for that pass and leave together with their guitars. Nothing is computed while no computer records. */
+enum { ST_DRUMS, ST_BASS, ST_VOX, ST_ATMOS, ST_FXS, ST_BELL, ST_NPARTS,    /* the parts kept from the control pass */
+       ST_SOLO_L = ST_VOX, ST_SOLO_R = ST_BELL, ST_BACK_L = ST_ATMOS, ST_BACK_R = ST_FXS };   /* stereo: vocals and lead bell; atmo and FX */
+static float stT[2][ST_NPARTS][BLK] EN_POOL;
+static float stG[BLK] EN_POOL, stR[2][BLK] EN_POOL, stN[2][BLK] EN_POOL, stV[BLK] EN_POOL;   /* wet: gain, reverb, noise, reversed */
+static uint8_t st_have[2];               /* how the block in stT is filled: EN_STEMS_* */
+static int st_kv, st_cel;                /* those filters ran in the last block (else they start from zero) */
+static en_stem_dst_t st_dst;
+static uint32_t st_stride, st_off;       /* st_off: where this block begins in the platform's */
+static volatile uint8_t st_on, st_wet;
+void en_stems(en_stem_dst_t dst, uint32_t stride) { st_stride = stride; st_dst = dst; }
+void en_stems_mode(int mode, int wet) { st_on = (uint8_t)(mode == EN_STEMS_MONO || mode == EN_STEMS_STEREO ? mode : EN_STEMS_OFF); st_wet = (uint8_t)(wet != 0); }
+
+typedef struct { float glvl, glvl2, llvl, gain, dry, sat_dr, sat_inv, qstep, qinv, width; int kv, cellar, wet; } stem_mix_t;
+static void stems_out(int pb, uint32_t n, const stem_mix_t *m)
+{
+    static float px[2][BLK] EN_POOL;
+    float (*const T)[BLK] = stT[pb];
+    const float *gate = pG[pb];
+    const int st = st_have[pb] == EN_STEMS_STEREO;
+    int k, c;
+    uint32_t i;
+    if (m->wet && m->kv && !st_kv) for (k = 0; k < EN_NSTEMS; k++) bq_clear(&st_lp[k]);
+    if (m->wet && m->cellar && !st_cel) for (k = 0; k < EN_NSTEMS; k++) { bq_clear(&st_chp[k]); bq_clear(&st_clp[k]); }
+    st_kv = m->wet && m->kv; st_cel = m->wet && m->cellar;
+    for (k = 0; k < EN_NSTEMS; k++) {                     /* two channels at a time: with stereo stems a pair is left and right */
+        float *x = px[k & 1];
+        const int rev = m->wet && (k == EN_STEM_FX || (st && k == EN_STEM_ATMO));   /* carries what the parts share */
+        if (!(k & 1)) {
+            float *l = px[0], *r = px[1];
+            switch (k) {
+            case EN_STEM_DRUMS: for (i = 0; i < n; i++) { l[i] = T[ST_DRUMS][i]; r[i] = T[ST_BASS][i]; } break;
+            case EN_STEM_GTR1: for (i = 0; i < n; i++) { l[i] = gbuf[0][i] * gate[i] * m->glvl; r[i] = gbuf[1][i] * gate[i] * m->glvl2; } break;
+            case EN_STEM_LEAD:
+                if (st) for (i = 0; i < n; i++) { float d = gbuf[2][i] * m->llvl; l[i] = d * 0.8f + T[ST_SOLO_L][i]; r[i] = d + T[ST_SOLO_R][i]; }
+                else for (i = 0; i < n; i++) { l[i] = gbuf[2][i] * m->llvl * 0.9f + T[ST_BELL][i]; r[i] = T[ST_VOX][i]; }
+                break;
+            default: for (i = 0; i < n; i++) { l[i] = T[ST_ATMOS][i]; r[i] = T[ST_FXS][i]; } break;   /* (stereo: ST_BACK_L, ST_BACK_R) */
+            }
+            if (m->wet && k == EN_STEM_ATMO) {
+                if (st) for (i = 0; i < n; i++) { l[i] += stR[0][i]; r[i] += stR[1][i]; }
+                else for (i = 0; i < n; i++) r[i] += 0.5f * (stR[0][i] + stR[1][i]);
+            }
+            if (m->wet && st && k != EN_STEM_DRUMS)       /* KVLT narrows the master */
+                for (i = 0; i < n; i++) { float M = 0.5f * (l[i] + r[i]), S = 0.5f * (l[i] - r[i]) * m->width; l[i] = M + S; r[i] = M - S; }
+        }
+        if (!m->wet) for (i = 0; i < n; i++) x[i] *= m->dry;
+        else {
+            for (i = 0; i < n; i++) x[i] *= 0.42f;
+            if (m->kv) for (i = 0; i < n; i++) x[i] = ftanh(bq(&st_lp[k], x[i]) * m->sat_dr) * m->sat_inv;
+            if (rev) {
+                if (st) for (c = k & 1, i = 0; i < n; i++) x[i] += stN[c][i];
+                else for (i = 0; i < n; i++) x[i] += 0.5f * (stN[0][i] + stN[1][i]);
+            }
+            if (m->cellar) for (i = 0; i < n; i++) x[i] = ftanh(bq(&st_clp[k], bq(&st_chp[k], x[i])) * 2.5f) * 0.6f;
+            if (m->qstep > 0.0f) for (i = 0; i < n; i++) x[i] = (float)(int)(x[i] * m->qinv) * m->qstep;
+            for (i = 0; i < n; i++) x[i] *= stG[i];
+            if (rev) for (i = 0; i < n; i++) x[i] += stV[i];
+        }
+        for (i = 0; i < n;) {                             /* 16 bit, as the platform takes the master; its ring may wrap */
+            uint32_t run = 0;
+            int16_t *d = st_dst(st_off + i, &run);
+            if (!d || !run) break;
+            for (d += k; run && i < n; run--, i++, d += st_stride) {
+                float v = x[i] * m->gain;
+                int s = (int)(v + (v < 0.0f ? -0.5f : 0.5f));
+                *d = (int16_t)(s > 32767 ? 32767 : s < -32768 ? -32768 : s);
+            }
+        }
+        st_lp[k].z1 = fm_flush(st_lp[k].z1); st_lp[k].z2 = fm_flush(st_lp[k].z2);
+        st_chp[k].z1 = fm_flush(st_chp[k].z1); st_chp[k].z2 = fm_flush(st_chp[k].z2);
+        st_clp[k].z1 = fm_flush(st_clp[k].z1); st_clp[k].z2 = fm_flush(st_clp[k].z2);
+    }
+}
+
 static void render_blk(int32_t *out, uint32_t n, uint32_t gain_q12);
 void en_render(int32_t *out, uint32_t n, uint32_t gain_q12)
 {
-    while (n > BLK) { render_blk(out, BLK, gain_q12); out += 2 * BLK; n -= BLK; }
+    st_off = 0;
+    while (n > BLK) { render_blk(out, BLK, gain_q12); out += 2 * BLK; n -= BLK; st_off += BLK; }
     render_blk(out, n, gain_q12);
 }
 static void render_blk(int32_t *out, uint32_t n, uint32_t gain_q12)
@@ -3537,6 +3629,10 @@ static void render_blk(int32_t *out, uint32_t n, uint32_t gain_q12)
         sleep_fade += dt * 0.5f; if (sleep_fade > 1.0f) sleep_fade = 1.0f;
     }
     float *bL = pL[cb], *bR = pR[cb], *bS = pS[cb], *bG = pG[cb];
+    uint32_t st_run = 0;
+    const int st_mode = st_on, stems = st_mode && st_dst && st_dst(st_off, &st_run) != 0 ? st_mode : 0;   /* a computer records and wants them */
+    float (*sT)[BLK] = stT[cb];
+    st_have[cb] = (uint8_t)stems;
     for (i = 0; i < n; i++) {
         cur_i = (int)i;
         /* Uhr */
@@ -3598,6 +3694,22 @@ static void render_blk(int32_t *out, uint32_t n, uint32_t gain_q12)
         bL[i] = dr + cr * 0.6f * drums_g + bs + pa * 0.8f + wi * 0.7f + bl * 0.6f + vx + ch;
         bR[i] = dr + cr * 0.4f * drums_g + bs + pa * 0.6f + wi * 0.9f + bl * 0.4f + vxr + chr;
         bS[i] = (sn * 0.42f + cr + tm) * 0.5f * drums_g * revs + pa * 0.5f + wi * 0.2f + (bl + 0.5f * (vx + vxr + ch + chr)) * (0.2f + fxrev);
+        if (__builtin_expect(stems, 0)) {                                      /* the parts as the mixer page groups them, the middle of L and R */
+            const float cm = 0.5f * (ch + chr);
+            const int chfx = (fx_on & 1u << FX_CHOIR) != 0;
+            sT[ST_DRUMS][i] = dr + cr * 0.5f * drums_g;
+            sT[ST_BASS][i] = bs;
+            if (stems == EN_STEMS_STEREO) {               /* left and right with the master's own weights (bL, bR) */
+                const float bs_ = bell_lead ? bl : 0.0f, bb = bell_lead ? 0.0f : bl;
+                sT[ST_SOLO_L][i] = vx + bs_ * 0.6f; sT[ST_SOLO_R][i] = vxr + bs_ * 0.4f;
+                sT[ST_BACK_L][i] = pa * 0.8f + wi * 0.7f + bb * 0.6f + ch; sT[ST_BACK_R][i] = pa * 0.6f + wi * 0.9f + bb * 0.4f + chr;
+            } else {
+                sT[ST_VOX][i] = 0.5f * (vx + vxr);
+                sT[ST_ATMOS][i] = pa * 0.7f + wi * 0.8f + (chfx ? 0.0f : cm);
+                sT[ST_FXS][i] = (bell_lead ? 0.0f : bl * 0.5f) + (chfx ? cm : 0.0f);
+                sT[ST_BELL][i] = bell_lead ? bl * 0.5f : 0.0f;
+            }
+        }
     }
     gmute[cb] = (uint8_t)((fx_on & 1u << FX_MUTE) != 0);
     cur_i = 0;
@@ -3610,7 +3722,9 @@ static void render_blk(int32_t *out, uint32_t n, uint32_t gain_q12)
     const int pb = cb ^ 1;
     const float *qL = pL[pb], *qR = pR[pb], *qS = pS[pb], *qG = pG[pb];
     float frz = revs + ((fx_on & 1u << FX_FREEZE) ? 0.6f : 0.0f);
+    const int wet = stems && st_have[pb] && st_wet, cellar = (fx_on & 1u << FX_CELLAR) != 0;
     for (i = 0; i < n; i++) {
+        float s_nl = 0.0f, s_nr = 0.0f, s_rev = 0.0f, s_duck = 1.0f;   /* (for the wet stems) */
         float gg = qG[i], gL = gbuf[0][i] * gg * SOLO_K(64), gR = gbuf[1][i] * gg * SOLO_K(64), gD = gbuf[2][i] * SOLO_K(128);
         float L = qL[i] + gL * glvl + gD * llvl * 0.8f;
         float R = qR[i] + gR * glvl2 + gD * llvl * 1.0f;
@@ -3629,13 +3743,14 @@ static void render_blk(int32_t *out, uint32_t n, uint32_t gain_q12)
             float a = fm_fabsf(rin) + fm_fabsf(rl) + fm_fabsf(rr);
             if (a > rev_peak) rev_peak = a;
         } else rl = rr = 0.0f;
+        if (__builtin_expect(wet, 0)) { stR[0][i] = rl; stR[1][i] = rr; }
         L += rl; R += rr;
         L *= 0.42f; R *= 0.42f;                           /* Luft für KVLT und die Effekte; nach dem Ring wieder aufgeholt */
         /* KVLT */
         float M = 0.5f * (L + R), S = 0.5f * (L - R) * width;
         L = M + S; R = M - S;
         if (kv > 0.5f) { L = ftanh(bq(&kv_lp[0], L) * sat_dr) * sat_inv; R = ftanh(bq(&kv_lp[1], R) * sat_dr) * sat_inv; }
-        if (kv > 0.0f) { L += hnoise() * 0.004f * kv; R += hnoise() * 0.004f * kv; }
+        if (kv > 0.0f) { float hl = hnoise() * 0.004f * kv, hr = hnoise() * 0.004f * kv; L += hl; R += hr; s_nl = hl; s_nr = hr; }
         if (fx_on & 1u << FX_CELLAR) {                    /* Keller: altes Demo, Radio */
             L = ftanh(bq(&cel_lp[0], bq(&cel_hp[0], L)) * 2.5f) * 0.6f;
             R = ftanh(bq(&cel_lp[1], bq(&cel_hp[1], R)) * 2.5f) * 0.6f;
@@ -3657,6 +3772,7 @@ static void render_blk(int32_t *out, uint32_t n, uint32_t gain_q12)
                     float g = (float)rev_pos / (float)rev_len; g *= g;
                     float r = (float)ring[idx] * (1.0f / 16000.0f) * g * 1.5f;
                     L = L * (1.0f - 0.7f * g) + r; R = R * (1.0f - 0.7f * g) + r;
+                    s_duck = 1.0f - 0.7f * g; s_rev = r;
                     if (++rev_pos >= rev_len) { fx_on &= ~(1u << FX_REVERSE); crash.env = 1.0f; kick_trig(1.0f); }
                 }
             }
@@ -3674,10 +3790,16 @@ static void render_blk(int32_t *out, uint32_t n, uint32_t gain_q12)
         float want = pk * lim_g > ceiling ? ceiling / pk : 1.0f;
         if (want < lim_g) lim_g = want; else lim_g += (1.0f - lim_g) * 0.00008f;
         float f = lim_g * sleep_fade * play_fade;
+        if (__builtin_expect(wet, 0)) { stG[i] = 1.7f * f * s_duck; stV[i] = 1.7f * f * s_rev; stN[0][i] = s_nl; stN[1][i] = s_nr; }
         L = ftanh(L * f); R = ftanh(R * f);
         out[2 * i] = (int32_t)(L * ogain);                /* (Out level: nach dem Limiter, 0 / -6 / -12 dB) */
         out[2 * i + 1] = (int32_t)(R * ogain);
         lvl_acc += (pk - lvl_acc) * 0.001f;
+    }
+    if (stems && st_have[pb]) {
+        stem_mix_t m = {glvl, glvl2, llvl, ogain * (0.5f / 256.0f), 0.42f * 1.7f * sleep_fade * play_fade,
+                        sat_dr, sat_inv, qstep, qinv, width, kv > 0.5f, cellar, wet};
+        stems_out(pb, n, &m);
     }
     }
     en_st.out_level = lvl_acc;

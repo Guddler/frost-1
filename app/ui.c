@@ -7,13 +7,17 @@
  * SEQ Drums 1/2 | SEL Mixer 1/2, Raum | GLO Setup 1/2, Anleitung | FX Effekte (Tasten = Effekte), Vocals
  * ALGORITHM Akkordfolge | PRESETS Stil | SELECT Seite | PLAY spielt, ruht | REC ohne Funktion
  * EDIT tippen: LOOP, halten: neuer Song (im Album: laden) | SAVE tippen: speichern (im Album: auf den Platz), halten: Stil zurück
- * OCT-/OCT+ Oktave der Lead (im Album: Song zurück, vor) */
+ * OCT-/OCT+ Oktave der Lead (im Album: Song zurück, vor)
+ * GLO, third page: USB AUDIO (channels, stems dry or wet, level) */
 
 enum { V_SONG, V_ALBUM, V_PIC, V_GTR, V_GTR2, V_PLAY, V_REC, V_BASS, V_TONE, V_DRUM, V_DRUM2, V_ROOM, V_SETUP, V_SETUP2,
-       V_GUIDE, V_FX, V_MIX, V_MIX2, V_VOX, V_N };
+       V_GUIDE, V_FX, V_MIX, V_MIX2, V_VOX, V_USB, V_N };
 #define UP_PIC (-1)                      /* Einstellungen der Oberfläche (nicht der Engine) */
 #define UP_LEDS (-2)
 #define UP_SLOT (-3)
+#define UP_USBCH (-4)                    /* USB AUDIO page */
+#define UP_USBFX (-5)
+#define UP_USBLVL (-6)
 #define UP_NONE (-9)
 static const int8_t PAGE_PAR[V_N][4] = {
     {P_TEMPO, P_RAGE, P_KVLT, P_CHAOS},          /* Song */
@@ -35,12 +39,13 @@ static const int8_t PAGE_PAR[V_N][4] = {
     {P_DLVL, P_BLVL, P_GLVL, P_GLVL2},           /* Mixer 1-4 (SEL) */
     {P_LLVL, P_VOX, P_ATMO, P_FXLVL},            /* Mixer 5-8 (SEL, zweimal) */
     {P_VMODE, P_VRATE, P_VDENS, P_VTEXT},        /* Vocals (FX, zweimal) */
+    {UP_USBCH, UP_USBFX, UP_USBLVL, UP_NONE},    /* USB audio (GLO, third page) */
 };
 static const char *const PAGE_NAME[V_N] = {"SONG", "ALBUM", "MOOD", "GUITARS", "GUITARS 2", "PERFORM", "",
-    "BASS", "KEY", "DRUMS", "DRUMS 2", "ROOM", "SETUP", "SETUP 2", "GUIDE", "EFFECTS", "MIXER", "MIXER", "VOCALS"};
+    "BASS", "KEY", "DRUMS", "DRUMS 2", "ROOM", "SETUP", "SETUP 2", "GUIDE", "EFFECTS", "MIXER", "MIXER", "VOCALS", "USB AUDIO"};
 /* SELECT blättert durch diese */
 static const uint8_t PAGE_ORDER[] = {V_SONG, V_ALBUM, V_GTR, V_GTR2, V_PLAY, V_BASS, V_TONE, V_DRUM, V_DRUM2, V_MIX,
-                                     V_MIX2, V_ROOM, V_SETUP, V_SETUP2, V_FX, V_VOX};
+                                     V_MIX2, V_ROOM, V_SETUP, V_SETUP2, V_USB, V_FX, V_VOX};
 
 static const char *help_of(int p);
 static const char *vmode_help(void)          /* der Whisper-Hinweis nur, wenn Auto-FX und Pool ihn erlauben */
@@ -115,6 +120,13 @@ static const char *help_of(int p)
     case UP_PIC: return "The mood screen appears when nothing is touched.";
     case P_SWITCH: return "When a new style or progression comes: at the bar end, or up to a whole part later.";
     case UP_LEDS: return "Lights of the keys and buttons.";
+    case UP_USBCH: return proj.usb_stems == EN_STEMS_STEREO ? "1-2 master, 3 drums, 4 bass, 5-6 guitars, 7-8 lead and vocals, 9-10 atmo and FX."
+                                         : proj.usb_stems ? "1-2 master, 3 drums, 4 bass, 5 guitar 1, 6 guitar 2, 7 lead, 8 vocals, 9 atmo, 10 FX."
+                                         : "Stereo: the master on 1-2, 3-10 silent. Stems: also the parts, mono or L/R, needs more CPU.";
+    case UP_USBFX: return proj.usb_wet ? "Stems with KVLT, Basement, Reverse and limiter. The reverb is on the FX channel."
+                                       : "Stems before reverb, KVLT, Basement, Reverse and limiter.";
+    case UP_USBLVL: return proj.usb_full ? "The recording is always at full level. MASTER only turns the FM-1 itself."
+                                         : "The recording gets louder and quieter with MASTER.";
     case UP_SLOT: return "Slot for stored songs. SAVE stores, EDIT loads.";
     default: return "";
     }
@@ -202,18 +214,22 @@ static int par_get(int p)
     if (p == UP_PIC) return proj.pic_after;
     if (p == UP_LEDS) return proj.leds;
     if (p == UP_SLOT) return ui.fav_slot;
+    if (p == UP_USBCH) return proj.usb_stems;
+    if (p == UP_USBFX) return proj.usb_wet;
+    if (p == UP_USBLVL) return proj.usb_full;
     return 0;
 }
 static void par_range(int p, int *lo, int *hi)
 {
     if (p >= 0) { *lo = en_param_info(p)->lo; *hi = en_param_info(p)->hi; return; }
     *lo = 0;
-    *hi = p == UP_PIC ? 4 : p == UP_LEDS ? 1 : p == UP_SLOT ? NFAV - 1 : 0;
+    *hi = p == UP_PIC ? 4 : p == UP_USBCH ? 2 : p == UP_LEDS || p == UP_USBFX || p == UP_USBLVL ? 1 : p == UP_SLOT ? NFAV - 1 : 0;
 }
 static const char *par_name(int p)
 {
     if (p >= 0) return en_param_info(p)->name;
-    return p == UP_PIC ? "Mood after" : p == UP_LEDS ? "Lights" : p == UP_SLOT ? "Slot" : "";
+    return p == UP_PIC ? "Mood after" : p == UP_LEDS ? "Lights" : p == UP_SLOT ? "Slot" :
+           p == UP_USBCH ? "Channels" : p == UP_USBFX ? "Stem FX" : p == UP_USBLVL ? "Level" : "";
 }
 static void par_text(int p, int v, char *b)
 {
@@ -223,6 +239,9 @@ static void par_text(int p, int v, char *b)
     if (p == UP_PIC) t_cat(b, PIC[v % 5]);
     else if (p == UP_LEDS) t_cat(b, v ? "On" : "Off");
     else if (p == UP_SLOT) t_int(b, v + 1);
+    else if (p == UP_USBCH) t_cat(b, v == EN_STEMS_STEREO ? "Stems L/R" : v ? "Stems mono" : "Stereo");
+    else if (p == UP_USBFX) t_cat(b, v ? "Wet" : "Dry");
+    else if (p == UP_USBLVL) t_cat(b, v ? "Full" : "MASTER");
 }
 static const char *knob_hint(int p);   /* (unten, nach der Tonart) */
 static void par_set(int p, int v)
@@ -237,6 +256,9 @@ static void par_set(int p, int v)
         if (p == P_KEYS) en_keys_off();
     } else if (p == UP_PIC) proj.pic_after = (uint8_t)v;
     else if (p == UP_LEDS) proj.leds = (uint8_t)v;
+    else if (p == UP_USBCH) { proj.usb_stems = (uint8_t)v; usb_apply(); }
+    else if (p == UP_USBFX) { proj.usb_wet = (uint8_t)v; usb_apply(); }
+    else if (p == UP_USBLVL) { proj.usb_full = (uint8_t)v; usb_apply(); }
     else if (p == UP_SLOT) { ui.fav_slot = v; ui.fav_auto = 0; ui.ovr_t = 0; }
     if (p != UP_SLOT) ui.dirty = 1;
     ui.redraw = 1;
@@ -714,6 +736,7 @@ static const char *knob_hint(int p)
     static char t[32];
     int st = proj.par[P_STYLE] % EN_NSTYLES, k, lo0;
     switch (p) {
+    case UP_USBFX: return proj.usb_stems ? 0 : "Channels is Stereo: no stems";
     case P_POOL: return proj.par[P_FXAUTO] == 0 ? "Auto-FX is 0" : 0;
     case P_VRATE: case P_VDENS: case P_VTEXT: return proj.par[P_VMODE] == 0 ? "Voice is Off" : 0;
     case P_BDEC: case P_FILLS: return st == ST_NIGHT ? "no effect in Nightwatch" : 0;
@@ -846,13 +869,13 @@ static void draw_album(void)
 /* Seiten einer Taste: "1/2", "2/2" neben dem Namen (0.9), damit man sieht, dass die Taste weiterblättert */
 static void page_count(int x)
 {
-    static const int8_t G[][3] = {{V_GTR, V_GTR2, -1}, {V_BASS, V_TONE, -1}, {V_DRUM, V_DRUM2, -1},
-                                  {V_MIX, V_MIX2, V_ROOM}, {V_SETUP, V_SETUP2, V_GUIDE}, {V_FX, V_VOX, -1}};
+    static const int8_t G[][4] = {{V_GTR, V_GTR2, -1, -1}, {V_BASS, V_TONE, -1, -1}, {V_DRUM, V_DRUM2, -1, -1},
+                                  {V_MIX, V_MIX2, V_ROOM, -1}, {V_SETUP, V_SETUP2, V_USB, V_GUIDE}, {V_FX, V_VOX, -1, -1}};
     int g, j;
     for (g = 0; g < (int)(sizeof G / sizeof G[0]); g++)
-        for (j = 0; j < 3; j++)
+        for (j = 0; j < 4; j++)
             if (G[g][j] == ui.view) {
-                char t[6]; int n = G[g][2] >= 0 ? 3 : 2;
+                char t[6]; int n = G[g][3] >= 0 ? 4 : G[g][2] >= 0 ? 3 : 2;
                 t[0] = (char)('1' + j); t[1] = '/'; t[2] = (char)('0' + n); t[3] = 0;
                 cv_text(x + 6, 6, &FONT_XS, t, C_GRAY);
                 return;
@@ -1008,6 +1031,13 @@ static void draw_page(void)
                 for (k = 0; k < 3; k++) cv_rect(90 + k * 14, 30 + 2 * 16, 11, 10, k < b ? C_HI : C_LINE);
                 if (b == 0) cv_text(136, 28 + 2 * 16, &FONT_XS, "low", C_WHITE);
             }
+        }
+        if (ui.view == V_USB) {                        /* the computer: none, connected, or it has the input open (USB does not say whether a DAW records) */
+            const int open = plat_usb_audio_rec();
+            cv_text(6, 28 + 3 * 16, &FONT_XS, "Computer", C_GRAY);
+            cv_text(90, 28 + 3 * 16, &FONT_XS, open ? "Streaming" : plat_battery() == 4 ? "Connected" : "Not connected", open ? C_WHITE : C_HI);
+            cv_text(234 - text_w(&FONT_XS, "44.1 kHz, 10 ch"), 5, &FONT_XS, "44.1 kHz, 10 ch", C_GRAY);
+            if (!proj.usb_stems) cv_text(150, 28, &FONT_XS, "3-10 silent", C_GRAY);
         }
         for (k = 0; k < 4; k++) {
             int p = PAGE_PAR[ui.view][k], lo, hi, v;
@@ -1399,7 +1429,7 @@ static void input(void)
             case B_LFO: view_set(ui.view == V_BASS ? V_TONE : V_BASS); ui.page_t = now; ui.page_btn = B_LFO; break;
             case B_SEQ: view_set(ui.view == V_DRUM ? V_DRUM2 : V_DRUM); ui.page_t = now; ui.page_btn = B_SEQ; break;
             case B_SEL: view_set(ui.view == V_MIX ? V_MIX2 : ui.view == V_MIX2 ? V_ROOM : V_MIX); ui.page_t = now; ui.page_btn = B_SEL; break;
-            case B_GLO: view_set(ui.view == V_SETUP ? V_SETUP2 : ui.view == V_SETUP2 ? V_GUIDE : V_SETUP); break;
+            case B_GLO: view_set(ui.view == V_SETUP ? V_SETUP2 : ui.view == V_SETUP2 ? V_USB : ui.view == V_USB ? V_GUIDE : V_SETUP); break;
             case B_OCTDN: case B_OCTUP: {
                 char t[8];
                 if (ui.view == V_ALBUM) { song_step(k == B_OCTUP ? 1 : -1); break; }
@@ -1511,7 +1541,7 @@ static void lights(void)
 {
     uint32_t b = 0, kl = 0, kd = 0, k;
     static const uint8_t VB[V_N] = {B_HOME, B_HOME, B_HOME, B_ENV, B_ENV, B_ARP, B_ARP, B_LFO, B_LFO, B_SEQ, B_SEQ, B_SEL, B_GLO, B_GLO, B_GLO, B_FX,
-                                    B_SEL, B_SEL, B_FX};
+                                    B_SEL, B_SEL, B_FX, B_GLO};
     if (!proj.leds || ui.dark) { plat_lights(0, 0, 0, 0, 0); return; }
     b |= 1u << VB[ui.view];
     if (en_st.playing && !(en_st.stopping && (plat_ms() / 250u & 1u))) b |= LED_PLAY_GREEN;   /* blinkt beim Ende */
@@ -1616,7 +1646,7 @@ void ui_frame(void)
         if (c > ui.cpu_peak) ui.cpu_peak = c;
         if ((int32_t)(now - ui.cpu_t) >= 500) {
             ui.cpu_t = now; ui.cpu_now = c;
-            if (ui.view == V_SETUP || ui.view == V_SETUP2) ui.redraw = 1;
+            if (ui.view == V_SETUP || ui.view == V_SETUP2 || ui.view == V_USB) ui.redraw = 1;
         }
     }
     /* der vorgemerkte Wechsel: nach 1,5 s Ruhe scharf, nach dem Wechsel die Werte übernehmen */
