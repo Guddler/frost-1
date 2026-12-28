@@ -19,6 +19,10 @@
 - **Releases:** *Releases* tab.
 - **Test builds:** *Actions* tab → workflow *FROST-1* → latest successful run → artifact *packages*, containing `FROST-1-TEST.fwsc`.
 
+## Record over USB
+
+FROST-1 is a USB audio input with ten channels at 44.1 kHz: the stereo master on 1-2 and, if you want, the parts as stems on 3-10: eight mono stems, or two mono and three stereo ones that keep the stereo image. The stems are off by default: turn them on with *Channels* on the USB AUDIO page (press GLO three times), dry or wet (with the global effects). Channel list, DAW setup and details: [docs/USB-AUDIO.md](docs/USB-AUDIO.md).
+
 ## Saved projects
 
 FROST-1 carries over its own saves from earlier versions: styles, settings and album. Songs in the album keep their form. Songs stored since 1.0 also bring back their key, scale, progression, Chaos, Lead and Fills. It does not read projects saved by other firmwares, and saving in FROST-1 may replace them.

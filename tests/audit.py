@@ -643,7 +643,7 @@ finding("Bedienung", "FAIL" not in log, "Mood-Screen: der erste Dreh weckt nur (
 shots = ["wait 3000", "shot song.png", "tap HOME", "shot album.png", "tap HOME", "wait 300", "shot pic.png", "tap HOME", "wait 300",
          "tap ENV", "shot gtr.png", "tap ENV", "shot gtr2.png", "tap ARP", "shot play.png", "tap LFO", "shot bass.png", "tap LFO", "shot tone.png",
          "tap ARP", "turn K1 2", "shot arr.png", "turn K1 -2", "tap SEQ", "shot drum.png", "tap SEQ", "shot drum2.png", "tap SEL", "shot mixer.png", "tap SEL", "shot mixer2.png", "tap SEL", "shot room.png", "tap GLO", "shot setup.png", "tap GLO",
-         "shot setup2.png", "tap GLO", "shot guide.png", "tap FX", "shot fx.png", "tap FX", "shot vocals.png", "tap FX", "press HOME", "turn SELECT 3", "release HOME",
+         "shot setup2.png", "tap GLO", "shot usb.png", "tap GLO", "shot guide.png", "tap FX", "shot fx.png", "tap FX", "shot vocals.png", "tap FX", "press HOME", "turn SELECT 3", "release HOME",
          "shot tempo.png", "turn ALGO 1", "shot prog.png", "wait 2000"]
 d, log = run("screens", shots)
 # Seiteninhalt (0.9.1: beim Entfernen des Rekorders fielen Mixer- und Vocals-Anzeige mit weg): die acht Fader des Mixers

@@ -5,6 +5,7 @@
 #   1. Einzeltests der Engine (tests/unit.c)
 #   2. Rundgang durch alle Seiten und der Logo-Generator, mit Bildern in app/build/host/
 #   3. Bedienung, Album, Songwechsel (tests/bedienung.py), Speichern jeweils in einem neuen Prozess
+#      USB stems: ten channels as a computer records them (tests/stems.py)
 #   4. Zufallsbedienung: die Engine unter ASan/UBSan (tests/fuzz.c), die ganze App (tests/monkey.py)
 #   5. Hör-Audit (tests/audit.py): Pegel, Stille, Übersteuerung, Klangfarbe, Effekte, Speichern
 #   6. Rechenlast-Wächter (tests/cost.py): Callgrind gegen tests/cost_ref.json, höchstens +10 %
@@ -33,6 +34,9 @@ done
 
 echo "== tests/bedienung.py"
 "$PY" tests/bedienung.py
+
+echo "== tests/stems.py"
+"$PY" tests/stems.py
 
 echo "== tests/fuzz.c, tests/monkey.py"
 cc -g -O1 -ffp-contract=off -fsanitize=address,undefined,float-divide-by-zero -fno-sanitize-recover=all -w -DEN_HOST -Iapp/dsp -Ibase/include -o app/build/fuzz tests/fuzz.c -lm

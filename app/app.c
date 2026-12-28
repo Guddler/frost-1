@@ -9,12 +9,20 @@
 /* der zweite Kern rechnet die Gitarren (fm1-base, docs/SECOND-CORE.md); fällt er aus, rechnet sie der erste */
 static int cpu2_take(void (*fn)(uint32_t), uint32_t arg) { return plat_cpu2_on() && plat_cpu2_run(fn, arg); }
 
+#if PLAT_USB_CH > 0
+typedef char stems_fit[PLAT_USB_CH == EN_NSTEMS ? 1 : -1];   /* fm1.toml usb_audio_channels: the master and every stem */
+#endif
+
 void app_init(void)
 {
     en_init();
     if (plat_cpu2_set(1) == 0) en_cpu2(cpu2_take, plat_cpu2_wait);
+#if PLAT_USB_CH > 0
+    en_stems(plat_usb_ch, PLAT_USB_CH_STRIDE);
+#endif
     project_load();
     project_apply();
+    usb_apply();
     en_new_song(666u);
 }
 void app_render(int32_t *lr, uint32_t n, uint32_t gain_q12) { en_render(lr, n, gain_q12); }
@@ -211,6 +219,7 @@ int app_expect(const char *what, int *got)
         for (k = 0; k < 4; k++) { int p = PAGE_PAR[ui.view][k]; if (p >= 0 && knob_hint(p)) m |= 1 << k; }
         *got = m;
     }
+    else if (!strcmp(what, "usb")) *got = proj.usb_stems | proj.usb_wet << 2 | proj.usb_full << 3;   /* the USB AUDIO page */
     else if (!strcmp(what, "slot")) *got = ui.fav_slot;
     else if (!strcmp(what, "favs")) { int k, m = 0; for (k = 0; k < NFAV; k++) if (riffs_store.fav[k].used) m |= 1 << k; *got = m; }
     else if (!strcmp(what, "keyoff")) *got = en_st.key_off;
