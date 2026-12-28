@@ -108,6 +108,7 @@ void en_init(void);
 void en_set(int p, int v);
 int en_get(int p);
 void en_play(int on);                          /* spielt / ruht (Hall klingt aus) */
+void en_cue(void);                             /* stop now and go back to the start of this song (it stays the same song) */
 void en_new_song(uint32_t seed);               /* ein neuer Song (seed 0: gewürfelt) in der Songform von heute */
 /* die Songform: 0 bis 0.8, 1 seit 0.9 (Aufbau je Stil), 2 seit 1.0 (derselbe Aufbau; Auto-FX auf der Eins, in Nightwatch
  * keine stummen Schlagzeug-Effekte). Favoriten merken sie und klingen wie an dem Tag, an dem sie gespeichert wurden. */
@@ -170,6 +171,7 @@ typedef struct {
     uint8_t chord_root[4];                     /* Grundtöne (0..11, relativ zur Tonart) des Riffs jetzt */
     uint8_t chord_n;
     uint8_t chord_i;                           /* der Akkord jetzt */
+    uint8_t cued;                              /* PLAY would begin at the start of the song */
     uint8_t playing, stopping, bann;   /* stopping: der Takt wird zu Ende gespielt */
     uint8_t keys_own;                          /* die Tasten haben die Gitarren */
     uint8_t lead_on;

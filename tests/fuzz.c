@@ -29,7 +29,8 @@ int main(int c, char **v)
             else if (m < 50) en_key(53 + Z(27), Z(2));
             else if (m < 62) en_fx(Z(EN_NFX), Z(3));
             else if (m < 63) en_play(Z(2));
-            else if (m < 65) en_play(1);
+            else if (m < 64) en_play(1);
+            else if (m < 65) en_cue();
             else if (m < 67) { int j; for (j = 0; j < Z(6); j++) en_stage(Z(P_NPARAMS), Z(300)); en_switch(); }
             else if (m < 68) en_switch_cancel();
             else if (m < 69) en_out(Z(2));
