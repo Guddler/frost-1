@@ -37,6 +37,32 @@ New to the code? Start with [docs/DEVELOPER.md](docs/DEVELOPER.md).
 
 `tools/get_base.sh` fetches the fm1-base platform in the tested version into `base/` and applies `patches/`. On GitHub, the workflow `.github/workflows/build.yml` builds everything automatically.
 
+### Building on macOS
+
+Tested on Apple Silicon. You need [Homebrew](https://brew.sh) and Python 3.11 or newer with Pillow (`pip3 install Pillow`). The fonts need FriBiDi, also for the simulator. JieLi's tools are Linux x86-64 only, so the device build runs them in a container (Podman or Docker).
+
+One-time setup, from the root of the repository:
+
+```sh
+brew install fribidi podman
+podman machine init       # only if you have no Podman machine yet
+sh tools/get_base.sh
+sh base/tools/setup_toolchain.sh --only jieli,ac79-sdk   # pinned versions, into base/.toolchain/
+```
+
+Then, in each new terminal:
+
+```sh
+podman machine start      # if it is not running; not needed for --host
+export JIELI_TOOLCHAIN="$PWD/base/.toolchain/jieli/toolchain"
+export AC79_SDK="$PWD/base/.toolchain/ac79-sdk"
+./build.sh
+```
+
+- Without the two `export` lines, `build.sh` looks for the toolchain and the SDK in your home directory.
+- "cannot start the toolchain container": the repository must be in a folder that the Podman machine shares, for example under your home directory.
+- `tests/run_tests.sh` skips the CPU load test if Valgrind is not installed. The GitHub workflow runs it.
+
 ## Layout
 
 | Folder | Contents |
