@@ -211,6 +211,7 @@ int app_expect(const char *what, int *got)
         for (k = 0; k < 4; k++) { int p = PAGE_PAR[ui.view][k]; if (p >= 0 && knob_hint(p)) m |= 1 << k; }
         *got = m;
     }
+    else if (!strcmp(what, "mood")) *got = proj.pic_after | proj.mood_chords << 4;   /* Mood after, Mood chords */
     else if (!strcmp(what, "slot")) *got = ui.fav_slot;
     else if (!strcmp(what, "favs")) { int k, m = 0; for (k = 0; k < NFAV; k++) if (riffs_store.fav[k].used) m |= 1 << k; *got = m; }
     else if (!strcmp(what, "keyoff")) *got = en_st.key_off;

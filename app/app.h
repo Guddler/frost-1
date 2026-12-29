@@ -35,7 +35,8 @@ typedef struct {
     int16_t slot[EN_NSTYLES][P_NPARAMS]; /* jeder Stil, wie man ihn verlassen hat */
     uint8_t pic_after;                   /* der Mood-Screen kommt nach: 0 nie, 1 10 s, 2 30 s, 3 1 min, 4 3 min */
     uint8_t leds;                        /* Lichter: 0 aus, 1 an */
-    uint8_t rsv[14];
+    uint8_t rsv[13];
+    uint8_t mood_chords;                 /* the mood screen shows the chord now and the next: 0 off, 1 on (the last spare byte: 0 in older saves) */
 } project_t;
 
 typedef struct {

@@ -3010,6 +3010,7 @@ static void accent_hit(float cr, int kick)
     crash.env = cr;
     if (kick) kick_trig(1.0f);
 }
+static int chord_ahead(int now);
 static void on_step(void)
 {
     int lo = low_root(), feel;
@@ -3146,9 +3147,46 @@ static void on_step(void)
         en_st.chord_i = (uint8_t)(riff_ix(step_abs) / bl);
         }
         en_st.blen = (uint8_t)bl; en_st.meter = (uint8_t)(R->meter & 3);
+        {                                                  /* this chord and the next (the mood screen); none under a chord held on the keys */
+            int now = pc12(R->root[riff_ix(step_abs)]), own = nheld && en_st.keys_own;
+            en_st.chord_now = (uint8_t)(own ? 0xFF : now);
+            en_st.chord_next = (uint8_t)(own ? 0xFF : chord_ahead(now));
+        }
     }
     rate_now = trem_rate(); ring_now = part_ring();
     en_st.steps++;
+}
+
+/* The next chord other than now, 0xFF when it is not known: from the coming bar to the end of this part, then through the
+ * part after it (a request, LOOP and the end of the song decide which). Chords change on bar lines only. Nothing is built
+ * here: a part whose riffs are not ready yet, a new song or a coming change of scale or progression count as unknown. */
+static int chord_ahead(int now)
+{
+    const part_t *p = cur_part();
+    int pi = part_i, bar = bar_i + 1, end = p->bars, hop;
+    if (stop_pending) return 0xFF;
+    if (next_req || part_req >= 0) end = bar;             /* (the part changes with the next bar) */
+    if (sw_armed && bar + sw_bars_left(bar) < end) end = bar + sw_bars_left(bar);
+    for (hop = 0; hop < 3; hop++) {
+        const riff_t *B = &riffs[p->el[0] % R_N];
+        int L = B->bars < 4 && B->bars ? 4 : B->bars, k;  /* one pass of the phrase, as el_update */
+        if (!v2_ready(p) || L <= 0) return 0xFF;
+        for (; bar < end; bar++) {
+            const riff_t *R = &riffs[p->el[p->nel > 1 ? bar / L % p->nel : 0] % R_N];
+            int r = pc12(R->root[bar % (R->bars ? R->bars : 1) * riff_blen(R)]);
+            if (r != now) return r;
+        }
+        if (sw_armed || en_scale_mask(par[P_SCALE]) != cur_mask || par[P_PROG] != prog_built || (par[P_MINOR] != 0) != min_built) return 0xFF;
+        if (hop == 0 && part_req >= 0) {
+            for (k = 0; k < nparts; k++) if (parts[(pi + 1 + k) % nparts].type == part_req) break;
+            if (k == nparts) return 0xFF;                 /* (it will be added) */
+            pi = (pi + 1 + k) % nparts;
+        } else if (!bann || (hop == 0 && next_req)) {
+            if (++pi >= nparts) { if (par[P_JOURNEY] != 0) return 0xFF; pi = 0; }
+        }
+        p = &parts[pi]; bar = 0; end = p->bars;
+    }
+    return 0xFF;
 }
 
 /* die Uhr: ganze 16tel (step_abs) plus Bruchteil; bleibt über Stunden genau (kein großer Float-Zähler) */

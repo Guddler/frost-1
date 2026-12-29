@@ -21,6 +21,7 @@ void project_defaults(void)
     en_style_recipe(ST_RAW, proj.par);
     proj.pic_after = 1;                                      /* der Mood-Screen nach 10 s */
     proj.leds = 1;
+    proj.mood_chords = 0;
 }
 
 static void riffs_defaults(void)

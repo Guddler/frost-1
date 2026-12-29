@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+**New**
+- The mood screen can show the chord that plays and the next one, like "C → Em". Switch it on with *Mood chord* on SETUP 2.
+
+**Changed**
+- *Mood after* is on SETUP 2 now, and *Lights* moved to the third knob of SETUP.
+
 ## 1.0.1
 
 Same firmware as 1.0. Only its internal package number changed: The Firmware Hub had already given the number of 1.0 to another firmware and showed 0.6-beta instead.
