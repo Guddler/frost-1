@@ -6,10 +6,12 @@
 - USB audio with ten channels at 44.1 kHz: the master on 1-2, stems on 3-10. *Stems mono*: drums, bass, guitar 1, guitar 2, lead, vocals, atmo, FX. *Stems L/R*: drums, bass, and in stereo guitars, lead with vocals, atmo with FX. The stems are off by default.
 - A USB AUDIO page (GLO, third page): stereo (the default), Stems mono or Stems L/R; stems dry or with the global effects, level with MASTER or full.
 - Hold PLAY to stop at once and go back to the start of the song.
+- The mood screen can show the chord that plays and the next one, like "C → Em". Switch it on with *Mood chord* on SETUP 2.
 
 **Changed**
 - If a song was stopped partway, PLAY continues it when you release the button, not when you press it.
 - A computer sees the FM-1 as a new audio device. Choose it again in your DAW.
+- *Mood after* is on SETUP 2 now, and *Lights* moved to the third knob of SETUP.
 
 ## 1.0.1
 

@@ -22,6 +22,7 @@ void project_defaults(void)
     proj.pic_after = 1;                                      /* der Mood-Screen nach 10 s */
     proj.leds = 1;
     proj.usb_stems = proj.usb_wet = proj.usb_full = 0;
+    proj.mood_chords = 0;
 }
 
 static void riffs_defaults(void)

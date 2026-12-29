@@ -80,7 +80,7 @@ test("K4_alt", "Ein Favorit von 0.9.2 lädt wie damals: Songform 1, mit den Wert
      ["spin K4 -100", "wait 100", "expect old_fav 1"] + ALB + ["turn K2 -1", "tap EDIT", "wait 300", "expect seed 666", "expect form 1", "expect chaos 0", "expect bars 232",
       "expect own7mark 0"])
 test("K5", "Album und Titel folgen dem Song, auch bei offenem Album",
-     ["tap GLO", "turn K3 -1"] + ARR + ["tap PLAY", "wait 2000", "tapkey 11", "wait 1700"] + ALB + ["wait 8000", "expect song_other 1", "shot a.png", "tap ENV", "tap HOME", "tap HOME", "shot b.png"])
+     ["tap GLO", "tap GLO", "turn K3 -1"] + ARR + ["tap PLAY", "wait 2000", "tapkey 11", "wait 1700"] + ALB + ["wait 8000", "expect song_other 1", "shot a.png", "tap ENV", "tap HOME", "tap HOME", "shot b.png"])
 test("K6", "Ein Sprung aus dem Arrangeur wirkt nicht auf den geladenen Favoriten",
      ALB + ["tap SAVE"] + ["tap ARP", "turn K1 2", "tap HOME", "tap HOME"] + NEW + ["tap PLAY", "wait 1450", "turn K2 -1", "tapkey 11", "tap EDIT", "wait 1550", "expect seed 666", "expect ptype 0"])
 test("K7", "Laden aus einem anderen Stil: SAVE leuchtet, das Logo gehört zum Titel",
@@ -134,6 +134,9 @@ test("cue_stop", "PLAY held in a stopped song: cues without a sound; tapped it g
       "expect playing 0", "expect cued 1", "expect part 0", "expect bar 0", "tap PLAY", "wait 20000", "tap PLAY", "wait 9000", "tap PLAY", "wait 300", "expect playing 1", "expect cued 0"])
 test("cue_first", "PLAY held from the start of the song simply plays; a loop ends with the cue; knobs turned since do not change the song",
      ["press PLAY", "wait 2000", "expect playing 1", "release PLAY", "wait 5000", "tap EDIT", "expect bann 1", "expect bars 200", "spin K4 -100"] + HOLDP + ["expect bann 0", "expect bars 200", "expect seed 666", "expect playing 0"])
+test("mood_setup", "Mood after and Mood chord are on SETUP 2, Lights on SETUP, all three survive a power cycle",
+     ["expect mood 1", "tap GLO", "turn K3 -1", "tap GLO", "expect view 13", "turn K3 1", "turn K4 1", "expect mood 18", "tap SAVE", "wait 1500"],
+     ["expect mood 18", "tap HOME", "tap HOME", "expect view 2", "tap PLAY", "wait 6000", "shot a.png"])
 test("stopp_tasten", "Im Stopp sagt eine Taste PRESS PLAY", ["key 5 down", "wait 200", "shot a.png", "key 5 up", "expect keynotes 0"])
 test("album_oct", "OCT-/OCT+ ändern im Album nicht die Oktave, sonst schon", ALB + ["tap OCT+", "expect loct 0", "tap ENV", "tap OCT+", "expect loct 1"])
 test("S9", "Nach Sleep: Bild und Lichter aus, eine Taste holt beides zurück, PLAY spielt wieder",

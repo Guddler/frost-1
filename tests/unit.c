@@ -853,6 +853,29 @@ static void v10_tests(void)
         }
         snprintf(t, sizeof t, "K15: markierter Akkord = Grundton der Band (%d Takte, %d falsch)", n, bad); check(!bad, t);
     }
+    /* the mood screen's chords: chord_now is what the band plays, chord_next what comes when it changes (requests, LOOP and songs from the top too) */
+    {
+        int wrong = 0, blind = 0, n = 0, mid = 0, now_bad = 0;
+        for (k = 0; k < 7; k++) for (q = 0; q < 4; q++) {
+            long f; int last = -1, c = -1, nx = -1, req = 0; w_begin(W_ST[k], 5291u + (uint32_t)q * 31u, 2); en_set(P_TEMPO, 240); en_set(P_JOURNEY, q == 3 ? 0 : 1);
+            uint32_t sd = 0;
+            for (f = 0; f < 44100L * 150; f += 256) {
+                if (q == 1 && f % (256 * 1500) == 256 * 700) { en_part_req((int)(f / 256 / 1500) % 4 + 1); req = 1; }
+                if (q == 2 && f % (256 * 3000) == 256 * 900) en_bann(1);
+                if (q == 2 && f % (256 * 3000) == 256 * 2400) { en_bann(0); req = 1; }
+                en_render(w_buf, 256, 4096);
+                if (step_abs == last && !req) continue;
+                if (step_abs == last) continue;           /* (the display follows with the next step) */
+                last = step_abs;
+                if (en_st.chord_now != pc12(root_now(step_abs) - low_root())) now_bad++;
+                if (sd == en_st.seed && c >= 0 && en_st.chord_now != c && !(req && step_i == 0)) { n++; if (nx == 0xFF) blind++; else if (nx != en_st.chord_now) wrong++; if (step_i) mid++; }
+                if (step_i) req = 0;
+                sd = en_st.seed; c = en_st.chord_now; nx = en_st.chord_next;
+            }
+        }
+        snprintf(t, sizeof t, "Mood chords: %d changes, %d announced wrong, %d not announced, %d inside a bar, %d wrong now", n, wrong, blind, mid, now_bad);
+        check(n > 500 && !wrong && !now_bad && blind * 50 < n, t);
+    }
     /* K17: bei Frenzy 0 schweigt das Schlagzeug, auch an Teilgrenzen, bei Übergängen und beim STOP */
     {
         float m = 0.0f;

@@ -220,6 +220,7 @@ int app_expect(const char *what, int *got)
         *got = m;
     }
     else if (!strcmp(what, "usb")) *got = proj.usb_stems | proj.usb_wet << 2 | proj.usb_full << 3;   /* the USB AUDIO page */
+    else if (!strcmp(what, "mood")) *got = proj.pic_after | proj.mood_chords << 4;   /* Mood after, Mood chords */
     else if (!strcmp(what, "slot")) *got = ui.fav_slot;
     else if (!strcmp(what, "favs")) { int k, m = 0; for (k = 0; k < NFAV; k++) if (riffs_store.fav[k].used) m |= 1 << k; *got = m; }
     else if (!strcmp(what, "keyoff")) *got = en_st.key_off;

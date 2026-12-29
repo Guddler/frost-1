@@ -18,6 +18,7 @@ enum { V_SONG, V_ALBUM, V_PIC, V_GTR, V_GTR2, V_PLAY, V_REC, V_BASS, V_TONE, V_D
 #define UP_USBCH (-4)                    /* USB AUDIO page */
 #define UP_USBFX (-5)
 #define UP_USBLVL (-6)
+#define UP_CHORD (-7)                    /* chords on the mood screen */
 #define UP_NONE (-9)
 static const int8_t PAGE_PAR[V_N][4] = {
     {P_TEMPO, P_RAGE, P_KVLT, P_CHAOS},          /* Song */
@@ -32,8 +33,8 @@ static const int8_t PAGE_PAR[V_N][4] = {
     {P_ACCENT, P_KTUNE, P_KDEC, P_KCLICK},       /* Drums (Akzente: 0.9) */
     {P_SNARE, P_CYM, P_FILLS, P_HUMAN},          /* Drums 2 */
     {P_REV, P_SIZE, P_ATMO, P_WIND},             /* Raum (Atmo wie im Mixer) */
-    {P_SPEAKER, P_SWITCH, UP_PIC, UP_LEDS},      /* Setup (nur das Gerät) */
-    {P_SLEEP, P_OUTLVL, UP_NONE, UP_NONE},       /* Setup 2 (Out level: 0.9) */
+    {P_SPEAKER, P_SWITCH, UP_LEDS, UP_NONE},     /* Setup (nur das Gerät) */
+    {P_SLEEP, P_OUTLVL, UP_PIC, UP_CHORD},       /* Setup 2 (Out level: 0.9), the mood screen */
     {UP_NONE, UP_NONE, UP_NONE, UP_NONE},        /* Anleitung */
     {P_FXLVL, P_FXAUTO, P_POOL, P_FXREV},        /* Effekte (FX-Pegel wie im Mixer, Auto pool: 0.9) */
     {P_DLVL, P_BLVL, P_GLVL, P_GLVL2},           /* Mixer 1-4 (SEL) */
@@ -118,6 +119,7 @@ static const char *help_of(int p)
     case P_VOX: return "Mixer: volume of the vocals (whisper).";
     case P_FXREV: return "Reverb on effects and voices.";
     case UP_PIC: return "The mood screen appears when nothing is touched.";
+    case UP_CHORD: return "The mood screen shows the chord that plays and the next one.";
     case P_SWITCH: return "When a new style or progression comes: at the bar end, or up to a whole part later.";
     case UP_LEDS: return "Lights of the keys and buttons.";
     case UP_USBCH: return proj.usb_stems == EN_STEMS_STEREO ? "1-2 master, 3 drums, 4 bass, 5-6 guitars, 7-8 lead and vocals, 9-10 atmo and FX."
@@ -215,6 +217,7 @@ static int par_get(int p)
     if (p >= 0) return proj.par[p];
     if (p == UP_PIC) return proj.pic_after;
     if (p == UP_LEDS) return proj.leds;
+    if (p == UP_CHORD) return proj.mood_chords;
     if (p == UP_SLOT) return ui.fav_slot;
     if (p == UP_USBCH) return proj.usb_stems;
     if (p == UP_USBFX) return proj.usb_wet;
@@ -225,12 +228,12 @@ static void par_range(int p, int *lo, int *hi)
 {
     if (p >= 0) { *lo = en_param_info(p)->lo; *hi = en_param_info(p)->hi; return; }
     *lo = 0;
-    *hi = p == UP_PIC ? 4 : p == UP_USBCH ? 2 : p == UP_LEDS || p == UP_USBFX || p == UP_USBLVL ? 1 : p == UP_SLOT ? NFAV - 1 : 0;
+    *hi = p == UP_PIC ? 4 : p == UP_USBCH ? 2 : p == UP_LEDS || p == UP_CHORD || p == UP_USBFX || p == UP_USBLVL ? 1 : p == UP_SLOT ? NFAV - 1 : 0;
 }
 static const char *par_name(int p)
 {
     if (p >= 0) return en_param_info(p)->name;
-    return p == UP_PIC ? "Mood after" : p == UP_LEDS ? "Lights" : p == UP_SLOT ? "Slot" :
+    return p == UP_PIC ? "Mood after" : p == UP_LEDS ? "Lights" : p == UP_CHORD ? "Mood chord" : p == UP_SLOT ? "Slot" :
            p == UP_USBCH ? "Channels" : p == UP_USBFX ? "Stem FX" : p == UP_USBLVL ? "Level" : "";
 }
 static void par_text(int p, int v, char *b)
@@ -239,7 +242,7 @@ static void par_text(int p, int v, char *b)
     if (p >= 0) { en_param_text(p, v, b); return; }
     b[0] = 0;
     if (p == UP_PIC) t_cat(b, PIC[v % 5]);
-    else if (p == UP_LEDS) t_cat(b, v ? "On" : "Off");
+    else if (p == UP_LEDS || p == UP_CHORD) t_cat(b, v ? "On" : "Off");
     else if (p == UP_SLOT) t_int(b, v + 1);
     else if (p == UP_USBCH) t_cat(b, v == EN_STEMS_STEREO ? "Stems L/R" : v ? "Stems mono" : "Stereo");
     else if (p == UP_USBFX) t_cat(b, v ? "Wet" : "Dry");
@@ -261,6 +264,7 @@ static void par_set(int p, int v)
     else if (p == UP_USBCH) { proj.usb_stems = (uint8_t)v; usb_apply(); }
     else if (p == UP_USBFX) { proj.usb_wet = (uint8_t)v; usb_apply(); }
     else if (p == UP_USBLVL) { proj.usb_full = (uint8_t)v; usb_apply(); }
+    else if (p == UP_CHORD) proj.mood_chords = (uint8_t)v;
     else if (p == UP_SLOT) { ui.fav_slot = v; ui.fav_auto = 0; ui.ovr_t = 0; }
     if (p != UP_SLOT) ui.dirty = 1;
     ui.redraw = 1;
@@ -454,6 +458,22 @@ static int flash_a(uint32_t dt)
     if (dt < 1500u) return 256 - (int)((dt - 220u) * 256u / 1280u);
     return 0;
 }
+/* "C > Em": the chord that plays and the next, top left */
+static const char *chord_name(int rel, char *b);
+static void mood_chords(void)
+{
+    const uint16_t c2 = gc(150, 156, 170);
+    int now = en_st.chord_now, nxt = en_st.chord_next, i, x;
+    char t[12];
+    if (!proj.mood_chords || !en_st.playing || now > 11) return;
+    chord_name(now, t);
+    x = cv_text(4, 4, &FONT_M, t, gc(255, 255, 255)) + 7;
+    if (nxt > 11) return;
+    cv_rect(x, 15, 18, 2, c2);
+    for (i = 0; i < 6; i++) { cv_rect(x + 12 + i, 10 + i, 2, 1, c2); cv_rect(x + 12 + i, 21 - i, 2, 1, c2); }
+    chord_name(nxt, t);
+    cv_text(x + 26, 4, &FONT_M, t, c2);
+}
 /* die Szene: face (-1 keins) mit Stärke fa, splash: Logo und Text */
 static void scene_draw(int face, int fa, int splash)
 {
@@ -503,7 +523,8 @@ static void scene_draw(int face, int fa, int splash)
                 cv_text((240 - text_w(&FONT_S, L1)) / 2, 14, &FONT_S, L1, gc(220, 224, 232));
                 cv_text((240 - text_w(&FONT_XS, v)) / 2, 32, &FONT_XS, v, gc(120, 126, 140));
             }
-        } else if (band == 2) {                        /* Pegel als dünne Linie ganz unten */
+        } else if (band == 0) mood_chords();
+        else if (band == 2) {                          /* Pegel als dünne Linie ganz unten */
             int w = (int)(lvl * 240.0f);
             cv_rect(0, 46, w > 240 ? 240 : w, 2, gc(90, 96, 110));
         }
@@ -1027,12 +1048,10 @@ static void draw_page(void)
         }
         if (ui.view == V_SETUP2) {                     /* der Akku */
             int b = plat_battery();
-            cv_text(6, 28 + 2 * 16, &FONT_XS, "Battery", C_GRAY);
-            if (b < 0 || b > 3) cv_text(90, 28 + 2 * 16, &FONT_XS, b < 0 ? "-" : "USB power", C_HI);
-            else {
-                for (k = 0; k < 3; k++) cv_rect(90 + k * 14, 30 + 2 * 16, 11, 10, k < b ? C_HI : C_LINE);
-                if (b == 0) cv_text(136, 28 + 2 * 16, &FONT_XS, "low", C_WHITE);
-            }
+            const char *w = b < 0 ? "Battery -" : b > 3 ? "USB power" : b == 0 ? "Battery low" : "Battery";
+            int x = 234 - (b < 0 || b > 3 ? 0 : 3 * 14 + 2);   /* (on the right of the first line: all four knobs have one) */
+            cv_text(x - text_w(&FONT_XS, w), 28, &FONT_XS, w, b == 0 ? C_WHITE : C_GRAY);
+            if (b >= 0 && b <= 3) for (k = 0; k < 3; k++) cv_rect(x + 5 + k * 14, 30, 11, 10, k < b ? C_HI : C_LINE);
         }
         if (ui.view == V_USB) {                        /* the computer: none, connected, or it has the input open (USB does not say whether a DAW records) */
             const int open = plat_usb_audio_rec();

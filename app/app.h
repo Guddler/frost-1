@@ -39,7 +39,8 @@ typedef struct {
     uint8_t usb_stems;                   /* USB audio: 0 the master alone (channels 3..10 silent), 1 + 8 mono stems, 2 + stereo stems (EN_STEMS_*) */
     uint8_t usb_wet;                     /* stems: 0 dry, 1 through the global effects */
     uint8_t usb_full;                    /* USB level: 0 follows MASTER, 1 full (all three were 0 in older saves: format 7 stays) */
-    uint8_t rsv[11];
+    uint8_t rsv[10];
+    uint8_t mood_chords;                 /* the mood screen shows the chord now and the next: 0 off, 1 on (the last spare byte: 0 in older saves) */
 } project_t;
 
 typedef struct {

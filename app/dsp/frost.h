@@ -172,6 +172,7 @@ typedef struct {
     uint8_t chord_n;
     uint8_t chord_i;                           /* der Akkord jetzt */
     uint8_t cued;                              /* PLAY would begin at the start of the song */
+    uint8_t chord_now, chord_next;             /* the chord that sounds and the next different one (0..11 as chord_root; 0xFF: none or not known) */
     uint8_t playing, stopping, bann;   /* stopping: der Takt wird zu Ende gespielt */
     uint8_t keys_own;                          /* die Tasten haben die Gitarren */
     uint8_t lead_on;
